@@ -1,128 +1,89 @@
 # CLAUDE.md
 
-## Tech Stack
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Use the following stack by default unless the project explicitly requires otherwise.
+## What This Project Does
 
-### Frontend
+FlexInvoice is a single-page invoice generator. The user fills out a form, sees a live preview, picks a template, and downloads a PDF. There is no database — the backend is stateless and generates PDFs on demand using `pdf-lib`.
 
-- React with the latest Vite setup
-- JavaScript by default unless TypeScript is explicitly requested
-- Tailwind CSS by default
-- React Router for routing
-- TanStack Query for server state
-- Redux Toolkit for global client-side state only
-- Axios for HTTP requests when a shared client is needed
-- Socket.IO client only when real-time features are required
-- Vitest for frontend testing
-- React Testing Library for component and UI behavior testing
+## Commands
 
-### Backend
+```bash
+# Run both client and server in parallel
+npm run dev
 
-- Node.js
-- Express
-- MongoDB with Mongoose
-- Jest for backend testing
-- Supertest for API and integration testing
-- Socket.IO only when real-time features are required
+# Run server only (with --watch)
+npm run dev:server
 
-### Infrastructure and Config
+# Run client only (Vite dev server)
+npm run dev:client
 
-- `.env` for all secrets and environment-dependent configuration
-- Root-level `package.json` by default
-- Separate `client/` and `server/` directories by default
-- Environment-driven API and socket URLs
-- Centralized config modules for backend environment access
+# Lint client code
+cd client && npm run lint
 
-### Styling
-
-- Tailwind CSS is the default styling system
-- Use utility classes directly for simple UI
-- Extract repeated patterns into reusable components or helpers
-- Only use SCSS or CSS Modules if explicitly requested or clearly justified by the project
-
-### Data and State Rules
-
-- TanStack Query manages all server state
-- Redux Toolkit manages only global client state
-- Do not duplicate backend data into Redux
-- Do not place API calls directly inside UI components
-- Keep request logic in `services/`
-
-### Testing Rules by Stack
-
-- Vitest only for frontend tests
-- Jest only for backend tests
-- Supertest for backend HTTP route testing
-- Frontend tests should live under `client/test/`
-- Add or update tests when behavior changes
-
-### Real-Time Rules
-
-Only use Socket.IO when real-time behavior is part of the requirement, such as:
-
-- chat
-- notifications
-- live presence
-- live game state
-- streaming updates
-
-Do not add Socket.IO by default if the feature does not need it.
-
-### Default Project Structure
-
-```txt
-package.json
-client/
-server/
+# Build client for production
+cd client && npm run build
 ```
 
-### Frontend Default Structure
+The client Vite dev server proxies `/api` to the Express server. See `client/vite.config.js` for proxy config if it exists, otherwise the axios base URL is `/api` and Vite handles the proxy.
 
-```txt
-client/
-  src/
-    app/
-    components/
-    features/
-    hooks/
-      queries/
-      mutations/
-    lib/
-    pages/
-    routes/
-    services/
-    utils/
-  test/
+## Architecture
+
+### Request Flow
+
+1. User fills form in `CreateInvoicePage` → state held locally with `useState`
+2. On submit, `validateInvoice` (client-side) runs; errors surface inline
+3. `useGenerateInvoice` mutation calls `invoiceService.generateInvoicePdf`
+4. Service POSTs to `POST /api/invoice/generate` with `responseType: 'blob'`
+5. Express validates via `server/middleware/validateInvoice.js` (express-validator), then calls `invoiceController`
+6. Controller calls `calculateTotals`, picks a template, calls `buildPdf`, streams back a PDF binary
+7. Client creates a temporary object URL and auto-downloads the file
+
+### PDF Templates
+
+Templates live in `server/utils/pdf/templates/`. Each is an async function `(invoiceData) => Uint8Array` using `pdf-lib`. To add a template:
+- Create `server/utils/pdf/templates/<name>.js` exporting a named function
+- Register it in the `templates` map in `server/utils/pdf/pdfBuilder.js`
+- Add the template name as an option in the frontend `TemplateSelector` component
+
+### Key Data Shape
+
+The invoice object passed from client to server:
+
+```js
+{
+  invoiceNumber, issueDate, dueDate,
+  business: { name, address, email, phone },
+  client:   { name, address, email, phone },
+  items: [{ description, quantity, price }],   // id stripped before sending
+  taxRate,  // number
+  notes, terms,
+  template  // 'classic' | 'modern'
+}
 ```
 
-### Backend Default Structure
+`calculateTotals` (duplicated in both `client/src/utils/` and `server/utils/`) computes `{ subtotal, taxRate, taxAmount, total }`. Keep both in sync if changing the logic.
 
-```txt
-server/
-  config/
-  controllers/
-  middleware/
-  models/
-  routes/
-  utils/
-```
+### Where Things Live
 
-### Default Stack Rule
+| Concern | Location |
+|---|---|
+| Invoice form state & submit | `client/src/pages/CreateInvoicePage.jsx` |
+| Reusable form sections | `client/src/components/` |
+| Live preview | `client/src/components/InvoicePreview.jsx` |
+| PDF download mutation | `client/src/hooks/mutations/useGenerateInvoice.js` |
+| HTTP client | `client/src/services/invoiceService.js` |
+| Default invoice values | `client/src/lib/invoiceDefaults.js` |
+| API route | `server/routes/invoiceRoutes.js` → `POST /api/invoice/generate` |
+| Request validation | `server/middleware/validateInvoice.js` |
+| PDF generation entry | `server/controllers/invoiceController.js` |
+| PDF template dispatch | `server/utils/pdf/pdfBuilder.js` |
+| PDF templates | `server/utils/pdf/templates/classic.js`, `modern.js` |
 
-If the user does not specify alternatives, always assume this stack.
+## Stack Notes
 
-Do not switch to Next.js, TypeScript, SCSS, Prisma, Firebase, Zustand, or other alternatives unless explicitly requested or clearly required by the project.
-
----
-
-## Stack Discipline Rule
-
-Stay consistent with the chosen stack across the project.
-
-- Do not mix conflicting patterns without a clear reason
-- Do not introduce alternative state libraries when Redux Toolkit and TanStack Query already cover the need
-- Do not introduce alternative styling systems unless requested
-- Do not introduce alternative backend frameworks unless requested
-- Do not switch tooling mid-project without necessity
-- Prefer consistency over novelty
+- No Redux in this project — all state is local to `CreateInvoicePage`
+- No MongoDB/Mongoose — this project has no persistence layer
+- `pdf-lib` is used server-side; no browser PDF libraries
+- ESM throughout (`"type": "module"` in root `package.json`); use `.js` extensions in server imports
+- Tailwind v4 on the client (configured via `@tailwindcss/vite` plugin, not `tailwind.config.js`)
