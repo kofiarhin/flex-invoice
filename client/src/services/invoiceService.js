@@ -1,7 +1,7 @@
-import axios from 'axios';
+import axios from "axios";
 
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: import.meta.env.VITE_API_URL || "/api",
 });
 
 export const generateInvoicePdf = async (invoiceData) => {
@@ -15,15 +15,27 @@ export const generateInvoicePdf = async (invoiceData) => {
     })),
   };
 
-  const response = await api.post('/invoice/generate', payload, {
-    responseType: 'blob',
-  });
+  try {
+    const response = await api.post("/invoice/generate", payload, {
+      responseType: "blob",
+    });
 
-  if (response.data.type === 'application/json') {
-    const text = await response.data.text();
-    const error = JSON.parse(text);
-    throw new Error(error.message || 'Failed to generate invoice');
+    if (response.data.type === "application/json") {
+      const text = await response.data.text();
+      const error = JSON.parse(text);
+      throw new Error(error.message || "Failed to generate invoice");
+    }
+
+    return {
+      blob: response.data,
+      invoiceNumber: invoiceData.invoiceNumber,
+    };
+  } catch (error) {
+    const message =
+      error?.response?.data?.message ||
+      error?.message ||
+      "Failed to generate invoice";
+
+    throw new Error(message);
   }
-
-  return { blob: response.data, invoiceNumber: invoiceData.invoiceNumber };
 };
