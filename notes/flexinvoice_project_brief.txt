@@ -1,0 +1,46 @@
+Project Brief — FlexInvoice
+
+Overview FlexInvoice is a full-stack web app where users create,
+preview, and download professional invoices as PDFs. Users select from
+multiple invoice layout templates.
+
+Core Features
+
+1.  Invoice Creation
+
+-   Client details (name, email, address)
+-   Business details
+-   Invoice number (auto/manual)
+-   Issue/due dates
+-   Line items: description, quantity, unit price
+-   Tax (% optional)
+-   Notes/payment terms
+
+2.  Template Selection
+
+-   User chooses from multiple invoice layout templates
+-   Templates define layout structure
+
+3.  Live Invoice Preview
+
+-   Real-time preview based on input and template
+
+4.  PDF Generation & Download
+
+-   Backend uses pdf-lib
+-   Code-based layout positioning
+-   Direct download
+
+Tech Stack - Frontend: React (Vite), Tailwind, TanStack Query - Backend:
+Node.js, Express - PDF: pdf-lib - Database: MongoDB (optional)
+
+Architecture - Frontend: Form, template selector, preview, download -
+Backend: Generate and return PDF
+
+Template Management - Templates stored as layout functions - Each
+defines element positioning
+
+Flow 1. Input invoice details 2. Select template 3. Preview updates 4.
+Click download 5. Backend generates PDF 6. File downloads
+
+Testing - Template switching - Field validation - Output consistency
